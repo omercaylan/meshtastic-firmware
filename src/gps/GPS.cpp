@@ -287,16 +287,20 @@ GPS_RESPONSE GPS::getACKCas(uint8_t class_id, uint8_t msg_id, uint32_t waitMilli
             }
         }
 
-        // we have read all the bytes required for the Ack/Nack (14-bytes)
-        // and we must have found a frame to get this far
-        if (bufferPos == sizeof(buffer) - 1) {
+        if (bufferPos == sizeof(buffer)) {
             uint8_t msg_cls = buffer[4];     // message class should be 0x05
             uint8_t msg_msg_id = buffer[5];  // message id should be 0x00 or 0x01
             uint8_t payload_cls = buffer[6]; // payload class id
             uint8_t payload_msg = buffer[7]; // payload message id
 
+            const auto readWord = [&buffer](uint8_t offset) {
+                return static_cast<uint32_t>(buffer[offset]) | (static_cast<uint32_t>(buffer[offset + 1]) << 8) |
+                       (static_cast<uint32_t>(buffer[offset + 2]) << 16) | (static_cast<uint32_t>(buffer[offset + 3]) << 24);
+            };
+            const bool valid = buffer[2] == 4 && buffer[3] == 0 && readWord(2) + readWord(6) == readWord(10);
+
             // Check for an ACK-ACK for the specified class and message id
-            if ((msg_cls == 0x05) && (msg_msg_id == 0x01) && payload_cls == class_id && payload_msg == msg_id) {
+            if (valid && msg_cls == 0x05 && msg_msg_id == 0x01 && payload_cls == class_id && payload_msg == msg_id) {
 #ifdef GPS_DEBUG
                 LOG_INFO("Got ACK for class %02X message %02X in %dms", class_id, msg_id, millis() - startTime);
 #endif
@@ -304,17 +308,19 @@ GPS_RESPONSE GPS::getACKCas(uint8_t class_id, uint8_t msg_id, uint32_t waitMilli
             }
 
             // Check for an ACK-NACK for the specified class and message id
-            if ((msg_cls == 0x05) && (msg_msg_id == 0x00) && payload_cls == class_id && payload_msg == msg_id) {
+            if (valid && msg_cls == 0x05 && msg_msg_id == 0x00 && payload_cls == class_id && payload_msg == msg_id) {
 #ifdef GPS_DEBUG
                 LOG_WARN("Got NACK for class %02X message %02X in %dms", class_id, msg_id, millis() - startTime);
 #endif
                 return GNSS_RESPONSE_NAK;
             }
 
-            // This isn't the frame we are looking for, clear the buffer
-            // and try again until we run out of time.
-            memset(buffer, 0x0, sizeof(buffer));
-            bufferPos = 0;
+            // A false sync or truncated frame may overlap the next frame.
+            uint8_t next = 1;
+            while (next < sizeof(buffer) - 1 && !(buffer[next] == 0xBA && buffer[next + 1] == 0xCE))
+                ++next;
+            bufferPos = sizeof(buffer) - next;
+            memmove(buffer, buffer + next, bufferPos);
         }
     }
     return GNSS_RESPONSE_NONE;

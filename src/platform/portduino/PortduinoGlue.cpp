@@ -908,6 +908,7 @@ bool loadConfig(const char *configPath)
             if (serialPath != "") {
                 Serial1.setPath(serialPath);
                 portduino_config.has_gps = 1;
+                portduino_config.gps_prefer_atgm336h = yamlConfig["GPS"]["PreferATGM336H"].as<bool>(false);
             }
         }
         if (yamlConfig["GPIO"]["ExtraPins"]) {

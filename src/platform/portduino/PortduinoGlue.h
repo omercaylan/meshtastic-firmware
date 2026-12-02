@@ -113,6 +113,7 @@ extern struct portduino_config_struct {
 
     // GPS
     bool has_gps = false;
+    bool gps_prefer_atgm336h = false;
 
     // I2C
     std::string i2cdev = "";

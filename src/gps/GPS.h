@@ -162,6 +162,9 @@ class GPS : private concurrency::OSThread
     uint8_t fixQual = 0; // fix quality from GPGGA
     uint32_t lastChecksumFailCount = 0;
     uint8_t currentStep = 0;
+#ifdef ARCH_PORTDUINO
+    bool triedPreferredProbe = false;
+#endif
     int32_t currentDelay = 2000;
     bool gotTime = false;
 
@@ -254,6 +257,7 @@ class GPS : private concurrency::OSThread
 
     // Get GNSS model
     GnssModel_t probe(int serialSpeed);
+    GnssModel_t probeAtgm(int serialSpeed, unsigned long timeout);
 
     // delay counter to allow more sats before fixed position stops GPS thread
     uint8_t fixeddelayCtr = 0;

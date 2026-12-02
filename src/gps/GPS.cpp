@@ -501,6 +501,19 @@ bool GPS::setup()
 {
     if (!didSerialInit) {
         int msglen = 0;
+#ifdef ARCH_PORTDUINO
+        if (tx_gpio && gnssModel == GNSS_MODEL_UNKNOWN && portduino_config.gps_prefer_atgm336h && !triedPreferredProbe) {
+            triedPreferredProbe = true;
+            constexpr int preferredBaud = 115200;
+            _serial_gps->end();
+            _serial_gps->begin(preferredBaud);
+            gnssModel = probeAtgm(preferredBaud, 1500);
+            if (gnssModel != GNSS_MODEL_UNKNOWN) {
+                _serial_gps->write("$PCAS03,0,0,0,0,0,0,0,0,0,0,,,0,0*02\r\n");
+                delay(20);
+            }
+        }
+#endif
         if (tx_gpio && gnssModel == GNSS_MODEL_UNKNOWN) {
             if (probeTries < GPS_PROBETRIES) {
                 gnssModel = probe(serialSpeeds[speedSelect]);
@@ -1271,6 +1284,15 @@ static const char *DETECTED_MESSAGE = "%s detected";
         }                                                                                                                        \
     } while (0)
 
+GnssModel_t GPS::probeAtgm(int serialSpeed, unsigned long timeout)
+{
+    const std::vector<ChipInfo> atgm = {
+        {"ATGM336H", "$GPTXT,01,01,02,HW=ATGM336H", GNSS_MODEL_ATGM336H},
+        {"ATGM332D", "$GPTXT,01,01,02,HW=ATGM332D", GNSS_MODEL_ATGM336H}};
+    PROBE_FAMILY("ATGM33xx Family", "$PCAS06,1*1A", atgm, timeout);
+    return GNSS_MODEL_UNKNOWN;
+}
+
 GnssModel_t GPS::probe(int serialSpeed)
 {
     uint8_t buffer[768] = {0};
@@ -1339,11 +1361,9 @@ GnssModel_t GPS::probe(int serialSpeed)
         return GNSS_MODEL_UNKNOWN;
     }
     case 2: {
-        std::vector<ChipInfo> atgm = {
-            {"ATGM336H", "$GPTXT,01,01,02,HW=ATGM336H", GNSS_MODEL_ATGM336H},
-            /* ATGM332D series (-11(GPS), -21(BDS), -31(GPS+BDS), -51(GPS+GLONASS), -71-0(GPS+BDS+GLONASS)) based on AT6558 */
-            {"ATGM332D", "$GPTXT,01,01,02,HW=ATGM332D", GNSS_MODEL_ATGM336H}};
-        PROBE_FAMILY("ATGM33xx Family", "$PCAS06,1*1A", atgm, 500);
+        GnssModel_t detectedDriver = probeAtgm(serialSpeed, 500);
+        if (detectedDriver != GNSS_MODEL_UNKNOWN)
+            return detectedDriver;
         currentDelay = 20;
         currentStep = 3;
         return GNSS_MODEL_UNKNOWN;

@@ -605,11 +605,23 @@ bool GPS::setup()
             _serial_gps->write("$PMTK301,2*2E\r\n");
             delay(250);
         } else if (gnssModel == GNSS_MODEL_ATGM336H) {
-            // Set the initial configuration of the device - these _should_ work for most AT6558 devices
-            msglen = makeCASPacket(0x06, 0x07, sizeof(_message_CAS_CFG_NAVX_CONF), _message_CAS_CFG_NAVX_CONF);
-            _serial_gps->write(UBXscratch, msglen);
-            if (getACKCas(0x06, 0x07, 250) != GNSS_RESPONSE_OK) {
-                LOG_WARN("ATGM336H: Could not set Config");
+            bool isAt6668 = false;
+#ifdef ARCH_PORTDUINO
+            if (portduino_config.gps_prefer_atgm336h) {
+                // AT6558 and AT6668 modules can both report HW=ATGM336H.
+                clearBuffer();
+                _serial_gps->write("$PCAS06,6*1D\r\n");
+                isAt6668 = getACK("$GPTXT,01,01,02,IC=AT6668-", 1500) == GNSS_RESPONSE_OK;
+            }
+#endif
+            if (isAt6668) {
+                LOG_INFO("AT6668 detected; keeping receiver navigation settings");
+            } else {
+                msglen = makeCASPacket(0x06, 0x07, sizeof(_message_CAS_CFG_NAVX_CONF), _message_CAS_CFG_NAVX_CONF);
+                _serial_gps->write(UBXscratch, msglen);
+                if (getACKCas(0x06, 0x07, 250) != GNSS_RESPONSE_OK) {
+                    LOG_WARN("ATGM336H: Could not set Config");
+                }
             }
 
             // Set the update frequency to 1Hz
